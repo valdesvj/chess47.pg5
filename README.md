@@ -5,7 +5,7 @@ SwissMicros **DM42n**. It replaces the calculator program (Free42) with a full
 chess machine that has graphic pieces, a **tournament chess clock** (FIDE blitz 3+2, rapid 15+10, classical 90+30,
 and more), a **thinking display** (the CPU's expected line, its search counts and its move on the board), Chess960,
 10 levels (including **CRAZY**), save/load, PGN export, an on-screen **QR code** of the game, and USB serial output
-(play Stockfish or Lichess with the calculator as your board). **Xiangqi** (Chinese chess) is built in, with the
+through DMCP5 3.58's serial console (play Stockfish or Lichess with the calculator as your board). **Xiangqi** (Chinese chess) is built in, with the
 same engine, and the whole program also runs in a browser (`web/chess47.html`).
 
 The engine judges positions with a small **neural network** (NNUE, trained for this program, one for each game) and
@@ -110,6 +110,12 @@ Liburkin...). Your game waits meanwhile, its clock stopped. See [Puzzles 47](#pu
 * The same in Xiangqi and in the web version, which now also keeps both games' clocks when the page is closed.
 
 ## Install on the DM42n
+
+**Chess 47 needs DMCP5 3.58 or later** (the firmware with the USB serial console, program interface IFC 3.18). An
+older DMCP5 refuses to load the program. To update, download the DM42n firmware
+(`DMCP5_flash_<DMCP version>_DM42-<version>.bin`, 3.58 or later) from the SwissMicros web site (Technical → DM42),
+copy it to the calculator disk and load it from the DMCP menu, as SwissMicros describes. Chess 47 v1.6 and earlier
+also run on older DMCP5: they had their own USB driver (TinyUSB).
 
 1. **Back up the calculator disk first** (connect USB, copy everything).
 2. Copy `release/CHESS47.pg5` to the root of the calculator's USB disk.
@@ -271,6 +277,10 @@ also press on the king's destination square. Promotion asks Queen/Rook/Bishop/Kn
 * **CPU vs CPU demo** waits for **ENTER** (or R/S) before the first move: after MODE, NEW, a game resumed or the
   calculator switched on, the status line says *Demo: ENTER to start*. ENTER during the demo pauses it (the move
   being thought about is not played, and the clock stops); ENTER again goes on.
+
+![MODE: the list on the soft keys, then F3: the demo waits for ENTER](docs/mode.png)
+
+*MODE opens the list (the status line shows the mode in use); F3 picks the demo, which waits for ENTER.*
 * **SAVE/LOAD**: `/CHESS47/GAME.TXT`. **PGN** writes `/CHESS47/GAME.PGN`
   (with `[Variant "Chess960"]` and `[FEN]` tags when needed).
 * **QR**: shows the game as a QR code. Scan it with your phone and paste it into the
@@ -470,7 +480,7 @@ Please read these as rough estimates:
 ## Stockfish on Linux over USB (both ways)
 
 MODE (menu page 3) has **You vs USB**: the other side is played by a program on the PC, over the USB serial port
-(MODE switches USB on). SIDE chooses your colour. The calculator sends `newgame <FEN>`, `opponent white|black` and
+(choosing it in MODE's list switches USB on). SIDE chooses your colour. The calculator sends `newgame <FEN>`, `opponent white|black` and
 every move (`e2e4`); the PC answers with its move (`e7e5`), which the calculator checks, plays and sends back as the
 confirmation (`illegal ...` / `notyourturn` otherwise). `msg <text>` shows a text in the status line.
 

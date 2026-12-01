@@ -107,7 +107,7 @@ void start_buzzer_freq(uint32_t f) { (void)f; }
 void stop_buzzer(void) {}
 int  switch_usb_powered_freq(void) { return 0; }
 int  usb_powered(void) { return 1; }
-void usb_acm_on(void) {}
+int  usb_acm_on(void) { return 0; }
 int  usb_is_on(void) { return 1; }
 void usb_turn_off(void) {}
 static FILE *acm;
@@ -126,7 +126,6 @@ void rtc_read(tm_t *tm, dt_t *dt) { memset(tm, 0, sizeof *tm); dt->year = 2026; 
 int  sys_free_mem(void) { return 600 * 1024; }
 int  sys_largest_free_mem(void) { return 560 * 1024; }
 void sys_reset(void) { exit(3); }
-int  handle_menu(const smenu_t *m, int a, int l) { (void)m; (void)a; (void)l; return 0; }
 void wait_for_key_release(int t) { (void)t; }
 
 /* ---------------- files -> ./simdisk ---------------- */
@@ -185,6 +184,28 @@ static void fill(void) {
     else if (!strncmp(t, "WAIT:", 5)) { fake_ms += (uint32_t)atoi(t + 5); idle = 1; return; }
     else if (!strcmp(t, "HOSTL")) { sim_host_L(); pending = 77; }
     else pending = parse_key(t);
+  }
+}
+/* SHIFT 0's menu: the script's MENU:n tokens pick line n (1 = the first; MENU:0 = EXIT); each showing of a menu is
+   logged on stderr as "menu <name>: <line> | <line> ...", the lines from the program's menu_line_str_app */
+char *opt_str(char *s, char const *txt, int val) { sprintf(s, "%s [%c]", txt, val ? 'x' : ' '); return s; }
+int run_menu_item_sys(uint8_t id) { fprintf(stderr, "menu system item %d\n", id); return 0; }
+int handle_menu(const smenu_t *m, int a, int l) {
+  (void)a; (void)l;
+  for (;;) {
+    fprintf(stderr, "menu %s:", m->name);
+    for (int i = 0; m->items[i]; i++) {
+      char b[64];
+      const char *t = menu_line_str_app ? menu_line_str_app(m->items[i], b, sizeof b) : NULL;
+      fprintf(stderr, "%s %s", i ? " |" : "", t ? t : "(system)");
+    }
+    fprintf(stderr, "\n");
+    if (spos >= nscript || strncmp(script[spos], "MENU:", 5)) return 0;
+    int k = atoi(script[spos++] + 5), n = 0;
+    while (m->items[n]) n++;
+    if (k <= 0 || k > n) return 0;
+    int r = run_menu_item_app ? run_menu_item_app(m->items[k - 1]) : MRET_UNIMPL;
+    if (r == MRET_EXIT) return r;
   }
 }
 int key_empty(void) { fill(); return pending < 0; }

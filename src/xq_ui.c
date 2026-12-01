@@ -55,7 +55,7 @@ static void xq_new_game_at(const char *fen) {
   XG->cur = XG->start;
   XG->keys[0] = XG->cur.key;
   XG->n = XG->over = 0;
-  xcpu_score = 0; offer = -1;
+  xcpu_score = 0; offer = -1; demo_run = 0;
   xsel = xhint_from = xhint_to = xlast_from = xlast_to = -1;
   xcur = XSQ(7, 2);                                     /* Red's cannon: C2=5 is the most common first move */
   status[0] = 0;
@@ -227,10 +227,12 @@ static void xq_draw_panel(void) {
   xptext(2, y, s, 0);
   y += h;
   int inv = 0;
-  if (XG->over) { strcpy(s, xq_result(XG->over, XG->cur.side)); inv = 1; }
+  if (mode_pick) sprintf(s, "Mode? now %s", MODE_NAME[cfg.mode]);      /* MODE's list open */
+  else if (XG->over) { strcpy(s, xq_result(XG->over, XG->cur.side)); inv = 1; }
   else if (xq_in_check(&XG->cur)) { sprintf(s, "CHECK! %s", XG->cur.side ? "Black" : "Red"); inv = 1; }
   else if (cfg.mode == MODE_HH && offer == (XG->cur.side ^ 1)) sprintf(s, "%s offers a draw", offer ? "Black" : "Red");
   else if (status[0]) snprintf(s, sizeof s, "%s", status);
+  else if (DEMO_HELD) strcpy(s, DEMO_HELD_TXT);
   else sprintf(s, "%s to move", XG->cur.side ? "Black" : "Red");
   xptext(2, y, s, inv);
   y += h + 2;
@@ -276,6 +278,7 @@ static const char *XQ_MENU[3][6] = {
 };
 
 static void xq_draw_menu(void) {
+  if (mode_pick) { lcd_draw_menu_keys(XQ_MODE_MENU); return; }   /* vs CPU 2 PLAY DEMO ... Cancel */
   if (shift) { game_menu(); return; }
   if (zoom) return;
   lcd_draw_menu_keys(XQ_MENU[cfg.page]);
@@ -412,7 +415,7 @@ static Move xq_book_move(void) {
   return 0;
 }
 
-static int xq_cpu_turn(void) { return !XG->over && !is_human(XG->cur.side) && XG->nlegal; }
+static int xq_cpu_turn(void) { return !XG->over && !is_human(XG->cur.side) && XG->nlegal && !DEMO_HELD && !mode_pick; }
 
 static void xq_cpu_move(void) {
   Move m;
@@ -426,6 +429,7 @@ static void xq_cpu_move(void) {
   if (cfg.level == 0) { m = XG->legal[rnd() % (uint32_t)XG->nlegal]; sys_delay(250); }
   else {
     Result r = xq_run_search(L->depth, think_time(L->ms), L->noise, L->hand);
+    if (DEMO_HELD) { strcpy(status, "Demo paused"); return; }   /* paused while it thought: not played */
     m = r.best ? r.best : XG->legal[0];
     xcpu_score = r.score;
   }
@@ -510,8 +514,7 @@ static void xq_softkey(int k) {
   case 7:  clock_key(); break;                                                     /* CLOCK */
   case 8:  cfg.human ^= 1; cfg.flip = cfg.human; if (cfg.mode != MODE_HH) cfg.mode = MODE_HC; xsel = -1;   /* SIDE */
            sprintf(status, "You play %s", cfg.human ? "Black" : "Red"); break;
-  case 13: cfg.mode = (int8_t)(cfg.mode == MODE_HC ? MODE_HH : cfg.mode == MODE_HH ? MODE_CC : MODE_HC);  /* MODE */
-           xsel = -1; strcpy(status, MODE_NAME[cfg.mode]); break;
+  case 13: mode_pick = 1; xsel = -1; break;                                         /* MODE: the list */
   case 12: game_switch(); break;                                                   /* CHESS */
   case 16: show_info(); break;                                                     /* INFO */
   case 5: case 11: case 17: cfg.page = (int8_t)((cfg.page + 1) % 3); break;        /* >> */
@@ -522,6 +525,11 @@ static void xq_softkey(int k) {
 static void xq_handle_key(int key) {
   status[0] = 0;
   if (key >= KEY_F1 && key <= KEY_F6) { xq_softkey(key); return; }
+  if (cfg.mode == MODE_CC && (key == KEY_ENTER || key == KEY_RUN)) {             /* demo: start / pause */
+    demo_set(!demo_run);
+    if (!demo_run) strcpy(status, "Demo paused");
+    return;
+  }
   switch (key) {
   case KEY_UP:   case KEY_8: xq_move_cursor(0, 1); break;
   case KEY_DOWN: case KEY_2: xq_move_cursor(0, -1); break;

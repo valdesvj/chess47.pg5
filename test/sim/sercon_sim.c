@@ -1,7 +1,7 @@
 /* sercon_sim.c - the PC simulator's DMCP5 3.58 serial console (SwissMicros' data sheet), into ./acm.out:
  *   channel 0: with SERIO_SEND_LCD on, each refresh sends the rows that differ from the ones last sent:
- *              0x10 "L <yy>" + the row's 50 bytes packed 7 bits a byte (LSB first, top bit set) + '\n'
- *              (yy hex, 239 = the top row; pixel x in byte 49 - x/8, bit 7 - x%8, dark = 0: lcd_line_addr's bytes)
+ *              0x10 "L <yy> " + the row's 50 bytes packed 7 bits a byte (LSB first, top bit set) + '\n'
+ *              (yy two lower case hex digits and a space, as DMCP5 3.58 sends them; 239 = the top row; pixel x in byte 49 - x/8, bit 7 - x%8, dark = 0: lcd_line_addr's bytes)
  *   channel 2: Chess 47's lines, each usb_serial_write with the id byte 0x12 first
  * The "PC" answers from ./acm.in on channel 2, one line after each move the calculator sends (1st, 3rd ...: a PC
  * answering the human), or every time with ACM_FREE set, as test/sim/usbser_sim.c. HOSTL in the key script: every
@@ -11,9 +11,8 @@
 #include <string.h>
 #include <stdint.h>
 #include "dmcp.h"
-#include "sercon_ifc.h"
 
-static int en, lcd, sent_ok[LCD_Y], answer, moves;
+static int en, lcd, keys, prf, ir, sent_ok[LCD_Y], answer, moves;
 static uint8_t sent[LCD_Y][50];
 static FILE *f, *in;
 static char rx[USIN_CHAN_SIZE + 1];
@@ -29,6 +28,9 @@ int usb_serial_ioctl(int op, int val) {
   switch (op) {
   case SERIO_IS_ENABLED: if (!rd) en = val ? 1 : 0; return en;
   case SERIO_SEND_LCD: if (!rd) lcd = val ? 1 : 0; return lcd;
+  case SERIO_SEND_KEYS: if (!rd) keys = val ? 1 : 0; return keys;
+  case SERIO_SEND_PRINTF: if (!rd) prf = val ? 1 : 0; return prf;
+  case SERIO_SEND_IR: if (!rd) ir = val ? 1 : 0; return ir;
   case SERIO_IS_ACTIVE: case SERIO_IS_CONNECTED: return en;
   case SERIO_LINE_READY: case SERIO_LINE_LENGTH: {
     if (val != 2 || !en || !hello) return 0;
@@ -83,8 +85,8 @@ void sim_lcd_out(int forced) {
     int was = sent_ok[y];
     memcpy(sent[y], d, 50); sent_ok[y] = 1;
     if (!was && blank) continue;                  /* after L: the non-blank rows */
-    char line[4 + 58 + 1];
-    int n = sprintf(line, "L %02X", LCD_Y - 1 - y);
+    char line[5 + 58 + 1];
+    int n = sprintf(line, "L %02x ", LCD_Y - 1 - y);
     for (int j = 0; j < 58; j++) {
       int v = 0;
       for (int k = 0; k < 7; k++) { int i = j * 7 + k; if (i < 400 && (d[i / 8] >> (i % 8) & 1)) v |= 1 << k; }

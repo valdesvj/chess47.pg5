@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIM = os.path.join(ROOT, 'build', 'sim')
 bad = 0
 
-TWO = ['F6', 'F6', 'F2', 'F6']          # MODE (page 3): 2 players, back to page 1
+TWO = ['F6', 'F6', 'F2', 'F2', 'F6']    # MODE (page 3), F2 2 players, back to page 1
 CLOCK = ['F6', 'F2', 'F6', 'F6']        # page 2 CLOCK, back to page 1
 E4 = ['5', '8', '8', '5']               # e2-e4 (the cursor starts on e2)
 E5 = ['8', '8', '8', '5', '2', '2', '5']  # from e4: e7-e5

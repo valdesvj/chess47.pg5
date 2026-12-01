@@ -44,6 +44,10 @@ d, _ = run(DEMO + ['WAIT:3000'] * 4 + ['SNAP:held'] + SAVE)
 check('Demo: ENTER to start' in texts(d, 'held'), 'MODE -> CPU vs CPU: the status says ENTER to start')
 check(saved_moves(d) == 0, 'CPU vs CPU after MODE: no move played (%s)' % saved_moves(d))
 
+# clock OFF, White has used 0:00 (the sim's time stands still): the demo must not end on time (fixed in v1.7)
+d, _ = run(['5', '8', '8', '5'] + ['WAIT:3000'] * 3 + DEMO + ['WAIT:3000', 'SNAP:off'])
+check(not any('flag fell' in t for t in texts(d, 'off')), 'clock OFF: no "flag fell" at 0:00 used')
+
 # PAUSE (real time) while it plays: WAIT would wait for a sleep that a running demo never takes
 d, _ = run(DEMO + ['ENTER', 'PAUSE:100', 'ENTER', 'WAIT:3000', 'SNAP:paused', 'WAIT:3000', 'WAIT:3000', 'SNAP:later'] + SAVE)
 n = saved_moves(d)

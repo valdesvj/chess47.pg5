@@ -1811,7 +1811,7 @@ void program_main(void) {
       if (t - last_tick >= 250) {
         last_tick = t;
         reset_auto_off();
-        if (clock_left(side_now()) <= 0) {
+        if (TC && clock_left(side_now()) <= 0) {
           clk[side_now()] = 0;
           if (xq) XG->over = 6; else G->over = 6;
           clk_live = 0; beep(330, 400);

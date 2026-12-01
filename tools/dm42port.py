@@ -2,8 +2,7 @@
 """dm42port.py - the DM42n's serial port for the PC tools (usb_stockfish.py, lichess_board.py): Chess 47's text lines,
 whichever USB the .pg5 was built with.
 
-  DMCP5's serial console, in both builds (make: DMCP5 3.58's own; make USB=tinyusb: the same console played over
-  Chess 47's own TinyUSB port): one byte stream, channels. A byte 0x10 + n switches to channel n; Chess 47's lines
+  DMCP5's serial console (DMCP5 3.58 and later): one byte stream, channels. A byte 0x10 + n switches to channel n; Chess 47's lines
   are on channel 2, the console's own (LCD rows, V) on channel 0. We send each line as 0x12 + the line + '\\n'
   (the console passes channel 2 to the program); a line is ASCII, a binary part has the top bit set.
   Older TinyUSB builds sent plain text lines with screen frames ("CHESS47 LCD 400 240" ... "END") among them, and
@@ -13,7 +12,7 @@ whichever USB the .pg5 was built with.
   port.send('e7e5')            # one line to Chess 47
   for line in port.lines():    # Chess 47's lines, without '\\r\\n'; the screen and DMCP's own lines skipped
       ...
-  find()                       # the DM42n in /dev/serial/by-id, else /dev/ttyACM0
+  find()                       # the DM42n: by name in /dev/serial/by-id, else by the USB ID 0483:5740, else ttyACM0
 
 The screen at the same time (one program has the port: the bridge itself shows it):
   screen = Screen(png='/tmp/dm42.png', view=True)   # a PNG rewritten on each change (feh -R 0.5 it), and / or
@@ -32,9 +31,28 @@ import time
 CH = 2                                   # Chess 47's channel on the serial console
 
 
+STM32_VCP = ('0483', '5740')             # DMCP5 3.58's serial console: "STM32 USB Device" by STMicroelectronics
+
+
 def find():
+    """The calculator's port: a /dev/serial/by-id name with SwissMicros or DM42; else the one ttyACM with the ST
+    virtual COM port ID 0483:5740, which DMCP5 3.58's serial console has (measured: no SwissMicros in its names);
+    else /dev/ttyACM0. With several 0483:5740 ports (other STM32 boards) the first is taken: give the port then."""
     found = sorted(glob.glob('/dev/serial/by-id/*SwissMicros*') + glob.glob('/dev/serial/by-id/*DM42*'))
-    return found[0] if found else '/dev/ttyACM0'
+    if found:
+        return found[0]
+    st = []
+    for tty in sorted(glob.glob('/sys/class/tty/ttyACM*')):
+        dev = os.path.realpath(os.path.join(tty, 'device', '..'))    # the USB device above the interface
+        try:
+            ids = tuple(open(os.path.join(dev, f)).read().strip().lower() for f in ('idVendor', 'idProduct'))
+        except OSError:
+            continue
+        if ids == STM32_VCP:
+            st.append('/dev/' + os.path.basename(tty))
+    if len(st) > 1:
+        sys.stderr.write('several STM32 serial ports (%s): taking %s; give the port to choose\n' % (', '.join(st), st[0]))
+    return st[0] if st else '/dev/ttyACM0'
 
 
 class Screen:

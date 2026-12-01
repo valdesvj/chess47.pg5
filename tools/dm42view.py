@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """dm42view.py - the DM42n's screen in your terminal (or as PNG), sent over USB by NAV47 (>> >> USB) or Chess 47 through
-DMCP5's serial console: DMCP5 3.58's own (make) or the same console played over their TinyUSB port (make USB=tinyusb).
-Both builds send the same stream, so every option below works with both.
+DMCP5's serial console (DMCP5 3.58 and later).
 
-    python3 tools/dm42view.py                     # the DM42n (found by name), Braille dots: 200 x 60 characters
+    python3 tools/dm42view.py                     # the DM42n (by name or USB ID 0483:5740), Braille dots: 200 x 60 characters
     python3 tools/dm42view.py /dev/ttyACM1        # or a given port
     python3 tools/dm42view.py --zoom 0,0,200,104  # a part of the screen, bigger (x, y, width, height)
     python3 tools/dm42view.py --blocks            # half blocks: 1 character = 1 x 2 pixels (needs 400 columns)
@@ -18,8 +17,9 @@ Both builds send the same stream, so every option below works with both.
     python3 tools/dm42view.py --c47 "2 ENTER 3 + SIN STO 01" --once --png .   # C47 commands keyed in (c47keys.py)
     python3 tools/dm42view.py acm.out --once --png .   # the simulator's stream (make sim; build/sim ... HOSTL)
 
-The stream: DMCP5's serial console, channel-0 lines "L <yy>" + 400 pixels 7 bits a byte (SwissMicros' data sheet);
-the tool sends V (who is there: the status line shows "DMCP5 3.58" or "TinyUSB") and L (the whole screen) when it
+The stream: DMCP5's serial console, channel-0 lines "L <yy> " (lower case hex and a space, as DMCP5 3.58 sends; also
+taken without the space) + 400 pixels 7 bits a byte (SwissMicros' data sheet);
+the tool sends V (who is there: the status line shows the DMCP5 version) and L (the whole screen) when it
 opens the port; a frame when the rows stop for --wait s.
 Older TinyUSB builds (before the serial console was played over TinyUSB) sent text frames: "NAV47 LCD 400 240" (or
 "CHESS47 LCD ..."), 240 lines of 100 hex digits (1 = ink), "END"; still shown, but they take no keys.
@@ -294,10 +294,10 @@ def main():
     ap.add_argument('--hold', type=float, default=0.06, help='s a key is held down (default 0.06)')
     ap.add_argument('--gap', type=float, default=0.12, help='s between keys (default 0.12)')
     a = ap.parse_args()
-    if not a.port:                                  # the DM42n by name: ttyACM0, ACM1 ... whichever it got
-        import glob
-        found = sorted(glob.glob('/dev/serial/by-id/*SwissMicros*') + glob.glob('/dev/serial/by-id/*DM42*'))
-        a.port = found[0] if found else '/dev/ttyACM0'
+    if not a.port:                                  # the DM42n: by name, else by the console's USB ID 0483:5740
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import dm42port
+        a.port = dm42port.find()
         print('port', a.port)
     x0, y0, w, h = map(int, a.zoom.split(',')) if a.zoom else (0, 0, W, H)
     n = 0

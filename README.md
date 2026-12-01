@@ -238,7 +238,7 @@ draw. The famous line starts 炮二平四 卒5平6 兵四進一 將6進1 俥三�
 | **SHIFT** | the game menu on the soft keys (also in the zoom): F1 XIANGQI / CHESS, F2 PIECES, F3 ZOOM, F4 RESIGN, F5 DRAW, F6 THINK; **SHIFT 7** the Seven Stars (Xiangqi) |
 | **×** | the pieces: figures / letters (Xiangqi: characters / symbols / letters) |
 | **SHIFT EXIT** | power off. The game is autosaved and resumed at power on |
-| **SHIFT 0** | setup: time/date, beep, USB disk, **System**, About |
+| **SHIFT 0** | setup: time/date, beep, USB disk, **USB serial console**, **System**, About |
 | **SHIFT ←** | resign at once |
 | **SHIFT F4** RESIGN | resign (press SHIFT F4 twice). Against the CPU you resign; with 2 players the side to move |
 | **SHIFT F5** DRAW | offer a draw. The CPU accepts when it is worse, or from move 20 when it is not better. With 2 players the other side sees **ACCEPT** on F5 on its turn (press twice); a move declines |
@@ -265,7 +265,12 @@ also press on the king's destination square. Promotion asks Queen/Rook/Bishop/Kn
 * **960**: type a Chess960 position number 0–959 and press ENTER. ENTER alone picks a random one.
   NEW then deals another random 960 position.
 * **CLOCK**: the time control, before the first move; during a game it stops the clock ([below](#the-clock)).
-* **MODE**: You vs CPU / 2 players / CPU vs CPU demo / You vs USB / CPU vs USB (below). **SIDE** swaps colours.
+* **MODE** opens a list on the soft keys: **F1** You vs CPU, **F2** 2 players, **F3** CPU vs CPU demo, **F4** You vs USB,
+  **F5** CPU vs USB (below); **F6** Cancel (or EXIT). Nothing changes until you choose; the status line shows the
+  mode in use. In Xiangqi the list has the first three. **SIDE** swaps colours.
+* **CPU vs CPU demo** waits for **ENTER** (or R/S) before the first move: after MODE, NEW, a game resumed or the
+  calculator switched on, the status line says *Demo: ENTER to start*. ENTER during the demo pauses it (the move
+  being thought about is not played, and the clock stops); ENTER again goes on.
 * **SAVE/LOAD**: `/CHESS47/GAME.TXT`. **PGN** writes `/CHESS47/GAME.PGN`
   (with `[Variant "Chess960"]` and `[FEN]` tags when needed).
 * **QR**: shows the game as a QR code. Scan it with your phone and paste it into the
@@ -547,35 +552,31 @@ network take about a second a move. For a bot without the calculator (the same e
 `build/chess47-uci` with [lichess-bot](https://github.com/lichess-bot-devs/lichess-bot).
 
 
-## The USB: DMCP5's serial console, from DMCP5 3.58 or over TinyUSB
+## The USB: DMCP5's serial console (DMCP5 3.58 and later)
 
-Two builds, **the same stream to the PC** (SwissMicros' preliminary "DMCP5 Serial Console API", IFC 3.18), so the
-same tools and commands work with both:
+Chess 47 uses the serial console of DMCP5 3.58 (IFC 3.18, the official SDK headers in `dmcp/`). The .pg5 needs
+DMCP5 3.58 or later: an older DMCP5 refuses to load it. The TinyUSB build of v1.1 to v1.6 has been removed.
 
-| build | runs the USB | needs | the calculator while USB is on |
-|---|---|---|---|
-| `make` (USB=sercon) | DMCP5 3.58 itself | DMCP5 3.58 (the .pg5 has IFC 18; an older DMCP5 refuses to load it) | sleeps; a 100 ms timer wakes it to read the PC's lines |
-| `make USB=tinyusb` | Chess 47, with **TinyUSB** (`src/usb/`, `third_party/tinyusb`, MIT) | any DMCP5 | does not sleep (it would stop the USB) |
-
-USB on turns on the console and its LCD stream, and gives your DMCP settings back when it goes off.
+USB on (F4 USB on menu page 3, or **SHIFT 0 → USB serial console → Serial console**) turns on the console and the
+streams you chose, and gives your DMCP settings back when it goes off. While USB is on the calculator sleeps, and a
+100 ms timer wakes it to read the PC's lines.
 * The moves and the other lines (`newgame`, `opponent`, `result` ...) go on **channel 2**, whole lines, at most
-  128 bytes a write (the data sheet: longer or quick writes can lose their ends); the PC's lines come on channel 2
-  too. The PC tools add the byte `0x12` before each line and keep only channel 2 (`tools/dm42port.py`).
-* The screen: the changed LCD rows on channel 0; when the PC asks for the whole screen (`L`), Chess 47 gets the key
-  code 77 and redraws. The PC's keys (`KPhh` / `KR`) come as real keys (`--keys` in the tools).
-* `src/sercon.c` is the program side in both builds; `src/sercon_ifc.h` has the three calls, from the data sheet
-  (replace with the official 3.58 headers when you have them).
-* In the TinyUSB build `src/usb/usbcon.c` **plays DMCP's serial console** over our own port (the firmware's
-  `usb_acm_on()` leaves the DM42n's USB core in soft-disconnect): the same channels, FIFOs and overflow rules, the same
-  `V`, `KPhh`/`KR`/`K hh` and `L`, the same LCD rows. On purpose it differs only in: `V` answers `DMCP5 TinyUSB`, `B`
-  (DFU) is ignored, no key reports (DMCP5 has no call for programs to read the keys held), and a write waits for the
-  PC instead of losing its end. `make test-usb` checks it on the PC against the data sheet; the simulator gives the
-  same `acm.out` with both (`make sim`, `make sim USB=tinyusb`), and `test/test_usb_actions.py` passes with both.
-  When DMCP5 3.58 is released, plain `make` is all that changes.
+  128 bytes a write (longer or quick writes can lose their ends); the PC's lines come on channel 2 too. The PC tools
+  add the byte `0x12` before each line and keep only channel 2 (`tools/dm42port.py`). DMCP has input buffers for
+  channels 0 to 3 only, and 0 and 1 are its own.
+* The screen: the changed LCD rows on channel 0, as `L yy ` (lower case hex, a space) and 58 bytes; when the PC asks
+  for the whole screen (`L`), Chess 47 gets the key code 77 and redraws. The PC's keys (`KPhh` / `KR`) come as real
+  keys (`--keys` in the tools).
+* **SHIFT 0 → USB serial console** has the console's switches, each with its check box: *Serial console*, *Send
+  screen* (on by default: `dm42view.py` and the bridges' `--view` need it), *Send keys*, *Send printf*, *Send IR
+  printer*. The choice is kept with the game (AUTO.TXT) and applied whenever USB goes on.
+* The calculator shows up on the PC as "STM32 USB Device" by STMicroelectronics, USB ID **0483:5740**, with no
+  SwissMicros in its names: the tools find it by name or by that ID (`dm42port.find()`), else take `/dev/ttyACM0`.
+  With other STM32 boards plugged in, give the port.
+* `src/sercon.c` is the program side; `test/sim/sercon_sim.c` plays the console in the simulator, rows in the
+  firmware's form.
 
-`make both` builds the two side by side: `build/CHESS47.pg5` (DMCP5 3.58) and `build/tinyusb/CHESS47.pg5` (any DMCP5).
-
-`tools/usb_stockfish.py`, `tools/lichess_board.py` and `tools/dm42view.py` work with both builds:
+`tools/usb_stockfish.py`, `tools/lichess_board.py` and `tools/dm42view.py` read this stream:
 
 ```bash
 python3 tools/dm42view.py                 # the screen: Braille dots in the terminal
@@ -594,6 +595,8 @@ USB power would in the same time, so the levels keep the calculator's strength; 
 full speed. Both games and their clocks are kept in the browser and resumed; PGN downloads the game, FEN copies
 the position.
 Chess960 and its number 1701 work too.
+MODE opens the same list as on the calculator (F1 You vs CPU, F2 2 players, F3 CPU vs CPU, F6 Cancel), and the
+demo waits for Enter (Enter or Esc pauses it); `test/test_web_mode.py` checks both.
 
 ![web](docs/web.png) ![web: Xiangqi](docs/web_xiangqi.png)
 
@@ -622,7 +625,7 @@ then packs the `.pg5`: program size word plus SHA1 trailer.
 
 ```bash
 # simulator: real main.c + engine.c against a fake DMCP layer, renders the LCD
-make sim                    # USB = DMCP's serial console (test/sim/sercon_sim.c); USB=tinyusb: src/usb/usbcon.c
+make sim                    # USB = DMCP's serial console (test/sim/sercon_sim.c)
 cd build && ./sim 5 8 8 5 WAIT:2000 SNAP:shot && python3 ../test/sim/render.py shot shot.png
 # the USB: ./acm.out (what the calculator sends), ./acm.in (the PC's lines; ACM_FREE=1: whenever asked);
 # HOSTL in the key script = the PC sends L (the whole screen)

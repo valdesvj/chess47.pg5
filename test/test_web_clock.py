@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
 bad = 0
 
-TWO = ['F6', 'F6', 'F2', 'F6']           # MODE (page 3): 2 players, back to page 1
+TWO = ['F6', 'F6', 'F2', 'F2', 'F6']     # MODE (page 3), F2 2 players, back to page 1
 E4 = ['5', '8', '8', '5']
 E5 = ['8', '8', '8', '5', '2', '2', '5']
 D4 = ['2', '2', '2', '4', '5', '8', '8', '5']

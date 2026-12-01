@@ -188,6 +188,10 @@
 #undef usb_turn_off
 #undef usb_is_on
 #undef acm_puts
+#undef usb_serial_read_line
+#undef usb_serial_write
+#undef usb_serial_ioctl
+#undef usb_serial_puts
 #undef switch_usb_powered_freq
 #undef qspi_user_write
 #undef qspi_user_addr

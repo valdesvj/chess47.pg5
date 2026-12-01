@@ -100,6 +100,7 @@ static int  cur = 0x14, sel = NOSQ;
 static int  last_from = NOSQ, last_to = NOSQ, hint_from = NOSQ, hint_to = NOSQ;
 static int  shift;
 static int  promo_mode;            /* waiting for promotion choice */
+static int8_t mode_pick;           /* MODE pressed: F1-F5 choose the mode (Xiangqi F1-F3), F6 / EXIT cancel */
 static Move promo_opts[4];
 static int  num_mode, num_len;     /* 960 number entry */
 static char num_buf[5];
@@ -144,6 +145,12 @@ static void beep(int hz, int ms) {
   sys_delay(ms);
   stop_buzzer();
 }
+
+/* CPU vs CPU (demo) waits for ENTER (or R/S) after a new game, a mode change or a game resumed: choosing the mode
+   with MODE, or NEW, does not start the engines; ENTER again pauses (the move being thought about is not played) */
+static int8_t demo_run;
+#define DEMO_HELD (cfg.mode == MODE_CC && !demo_run)
+static const char DEMO_HELD_TXT[] = "Demo: ENTER to start";
 
 static int is_human(int side) {
   if (cfg.mode == MODE_HH) return 1;
@@ -455,12 +462,14 @@ static void draw_panel(void) {
   /* the game's state first (the result, check), then the engine's line: the search used to hide "check" */
   int inv = 0;
   if (pz && status[0]) { strcpy(s, status); inv = pz_inv; }   /* puzzles: Solved!, Not the solution ... */
+  else if (mode_pick) sprintf(s, "Mode? now %s", MODE_NAME[cfg.mode]);   /* MODE's list open */
   else if (G->over) { strcpy(s, result_text(G->over, CUR->side)); inv = 1; }
   else if (num_mode) sprintf(s, "960 #: %s_", num_buf);
   else if (promo_mode) sprintf(s, "Promote to?");
   else if (in_check(CUR)) { sprintf(s, "CHECK! %s to move", CUR->side ? "Black" : "White"); inv = 1; }
   else if (status[0]) strcpy(s, status);
   else if (cfg.mode == MODE_HH && offer == (CUR->side ^ 1)) sprintf(s, "%s offers a draw", offer ? "Black" : "White");
+  else if (DEMO_HELD && !pz) strcpy(s, DEMO_HELD_TXT);
   else sprintf(s, "%s to move", CUR->side ? "Black" : "White");
   lcd_fill_rect(0, y, BX - 1, h, 0);
   ptext(2, y, s, inv);                        /* the result, check: highlighted (a black bar, white text) */
@@ -520,6 +529,9 @@ static const char *MENU[3][6] = {
   { "PGN", "MODE", "QR", "USB", "INFO", ">>" },
 };
 static const char *PROMO_MENU[6] = { "Queen", "Rook", "Bishop", "Knight", "", "Cancel" };
+/* MODE's list, in MODE_* order: nothing changes until one is chosen (Xiangqi has the first three) */
+static const char *MODE_MENU[6] = { "vs CPU", "2 PLAY", "DEMO", "vs USB", "CPU-USB", "Cancel" };
+static const char *XQ_MODE_MENU[6] = { "vs CPU", "2 PLAY", "DEMO", "", "", "Cancel" };
 
 /* the LCD is sent by DMA in the background: wait until it is out before the buffer is touched again
    (otherwise the next lcd_clear_buf, a move later, blanks the lower lines still being sent: the flicker of the demo) */
@@ -533,6 +545,7 @@ static void game_switch(void);
 
 static void draw_menu(void) {
   if (promo_mode) { lcd_draw_menu_keys(PROMO_MENU); return; }   /* Queen Rook Bishop Knight ... Cancel */
+  if (mode_pick) { lcd_draw_menu_keys(MODE_MENU); return; }     /* vs CPU 2 PLAY DEMO vs USB CPU-USB Cancel */
   if (shift) { game_menu(); return; }                   /* SHIFT: the game menu, on any page, also in the zoom */
   if (zoom) return;                                     /* zoom: the board the full height (the keys still work) */
   if (pz) { pz_menu(); return; }                        /* PREV NEXT HINT SOLVE RETRY EXIT */
@@ -619,9 +632,16 @@ static void clock_reset(void) {
 
 static void clock_update_live(void) {
   int n = G->n, over = xq ? xq_over_n(&n) : G->over;
-  int want = !over && n > 0;                            /* OFF too: the time used counts up */
+  int want = !over && n > 0 && !DEMO_HELD;              /* OFF too: the time used counts up; a held demo: stopped */
   if (want && !clk_live) turn_start = now_ms();
   clk_live = want;
+}
+
+/* the demo started (1) or held (0): its clock stops while it is held */
+static void demo_set(int run) {
+  if (!run && clk_live) { clk[side_now()] = clock_left(side_now()); clk_live = 0; }
+  demo_run = (int8_t)run;
+  clock_update_live();
 }
 
 /* a move played by mover (chess or Xiangqi): its time off (or added to its time used when OFF), then the increment;
@@ -675,6 +695,7 @@ static void new_game_from(const Pos *start, int pos960) {
   G->pos960 = pos960;
   draw_in = draw_out = claim_ok = 0;
   confirm = 0;
+  demo_run = 0;
   resigner = offer = -1;
   cpu_scored = 0;
   kirk = 0;
@@ -784,6 +805,9 @@ static int poll_cb(void) {
     int k = key_pop();
     if (k <= 0) continue;                                   /* key release */
     if (k == USBVIEW_KEY_REDRAW) { full_redraw = 1; continue; }   /* the PC wants the screen: after the search */
+    if (cfg.mode == MODE_CC && (k == KEY_ENTER || k == KEY_RUN || k == KEY_EXIT)) {   /* demo: pause */
+      demo_set(0); stop = 1; continue;
+    }
     if (k == KEY_EXIT || k == KEY_ENTER || k == KEY_5) { stop = 1; continue; }  /* move now */
     if (deferred_key < 0) deferred_key = k;                 /* handle it after the move */
     if (cfg.mode == MODE_CC) stop = 1;                      /* demo: any key interrupts */
@@ -937,6 +961,7 @@ static void cpu_move(void) {
     int depth = L->depth;
     if (TC && !L->ms) depth = L->depth;     /* fixed-depth levels stay weak */
     Result r = run_search(depth, ms, L->noise, L->hand);
+    if (DEMO_HELD) { strcpy(status, "Demo paused"); return; }   /* paused while it thought: not played */
     m = r.best ? r.best : G->legal[0];
     cpu_score = r.score; cpu_scored = 1;
   }
@@ -987,8 +1012,8 @@ static int read_file(const char *path, char *buf, int max) {
 static void serialize(char *o) {
   char fen[100];
   pos_to_fen(&G->hist[0], fen);
-  o += sprintf(o, "CHESS47 1\n%s\n%d %d %d %d %d %d %d %d\n", fen, G->pos960, cfg.level, cfg.mode,
-               cfg.human, cfg.flip, TC, chess960, show_think);   /* a stopped clock is saved as OFF (the time used) */
+  o += sprintf(o, "CHESS47 1\n%s\n%d %d %d %d %d %d %d %d %d\n", fen, G->pos960, cfg.level, cfg.mode,
+               cfg.human, cfg.flip, TC, chess960, show_think, usbser_streams());   /* a stopped clock is saved as OFF (the time used) */
   o += sprintf(o, "%ld %ld\n", (long)clock_left(WHITE), (long)clock_left(BLACK));
   for (int i = 0; i < G->n; i++) {
     move_to_str(&G->hist[i], G->moves[i], o);
@@ -1005,9 +1030,11 @@ static int deserialize(char *s) {
   line[n++] = s;
   for (char *c = s; *c && n < 5; c++) if (*c == '\n') { *c = 0; line[n++] = c + 1; }
   if (n < 5 || strncmp(line[0], "CHESS47", 7)) return 0;
-  int pos960, lv, mode, human, flip, tc, c960 = 0, think = show_think;
-  if (sscanf(line[2], "%d %d %d %d %d %d %d %d", &pos960, &lv, &mode, &human, &flip, &tc, &c960, &think) < 6) return 0;
+  int pos960, lv, mode, human, flip, tc, c960 = 0, think = show_think, streams = usbser_streams();
+  if (sscanf(line[2], "%d %d %d %d %d %d %d %d %d", &pos960, &lv, &mode, &human, &flip, &tc, &c960, &think,
+             &streams) < 6) return 0;
   show_think = (int8_t)(think ? 1 : 0);              /* the 8th number since v1.2 (older games: as it is) */
+  usbser_set_streams(streams);                       /* the 9th since v1.7: SETUP > USB serial console */
   long cw = 0, cb = 0;
   sscanf(line[3], "%ld %ld", &cw, &cb);
   chess960 = c960;
@@ -1239,18 +1266,54 @@ static void show_info(void) {
 /* ------------------------------------------------------------------ */
 /*  Setup menu (SHIFT 0) with system items                            */
 /* ------------------------------------------------------------------ */
-#define MI_C47_ABOUT 1
+/* the USB serial console on / off: F4 USB (menu page 3) and SETUP > USB serial console > Serial console */
+static void usb_switch(void) {
+  if (cfg.usb && VS_USB && !G->over) { strcpy(status, "USB: game on"); return; }   /* not during a USB game */
+  if (!cfg.usb) {
+    if (usbser_start("Chess 47")) { strcpy(status, "No serial console"); return; }
+    cfg.usb = 1; usbview_on(); strcpy(status, "USB serial ON"); usb_send("\r\nCHESS47 hello\r\n");
+  } else { cfg.usb = 0; usbview_off(); usbser_stop(); strcpy(status, "USB serial OFF"); }
+}
+
+/* SHIFT 0: DMCP's items, the USB serial console's switches (DMCP5 3.58: what DMCP sends besides the moves on
+   channel 2; the screen for tools/dm42view.py, on by default), About. The program's items are 1 to 127. */
+#define MI_C47_ABOUT       1
+#define MI_C47_USB         2
+#define MI_C47_SERCON      3
+#define MI_C47_SEND_LCD    4
+#define MI_C47_SEND_KEYS   5
+#define MI_C47_SEND_PRINTF 6
+#define MI_C47_SEND_IR     7
 static const uint8_t mid_menu[] = {
-  MI_SET_TIME, MI_SET_DATE, MI_BEEP_MUTE, MI_SLOW_AUTOREP, MI_MSC, MI_SYSTEM_ENTER, MI_C47_ABOUT, 0 };
+  MI_SET_TIME, MI_SET_DATE, MI_BEEP_MUTE, MI_SLOW_AUTOREP, MI_MSC, MI_C47_USB, MI_SYSTEM_ENTER, MI_C47_ABOUT, 0 };
 static const smenu_t MID_MENU = { "Chess 47 Setup", mid_menu, NULL, NULL };
+static const uint8_t usb_menu[] = {
+  MI_C47_SERCON, MI_C47_SEND_LCD, MI_C47_SEND_KEYS, MI_C47_SEND_PRINTF, MI_C47_SEND_IR, 0 };
+static const smenu_t USB_MENU = { "USB serial console", usb_menu, NULL, NULL };
 
 static int run_menu_item(uint8_t id) {
-  if (id == MI_C47_ABOUT) { show_info(); return 0; }
+  switch (id) {
+  case MI_C47_ABOUT: show_info(); return 0;
+  case MI_C47_USB: return handle_menu(&USB_MENU, MENU_ADD, 0);
+  case MI_C47_SERCON: usb_switch(); return 0;
+  case MI_C47_SEND_LCD: case MI_C47_SEND_KEYS: case MI_C47_SEND_PRINTF: case MI_C47_SEND_IR:
+    usbser_set_streams(usbser_streams() ^ (1 << (id - MI_C47_SEND_LCD)));
+    return 0;
+  }
   return MRET_UNIMPL;
 }
 static const char *menu_line_str(uint8_t id, char *s, const int slen) {
-  (void)s; (void)slen;
-  return id == MI_C47_ABOUT ? "About Chess 47 >" : NULL;
+  (void)slen;
+  switch (id) {
+  case MI_C47_ABOUT: return "About Chess 47 >";
+  case MI_C47_USB: return "USB serial console >";
+  case MI_C47_SERCON: return opt_str(s, "Serial console", cfg.usb);
+  case MI_C47_SEND_LCD: return opt_str(s, "Send screen", usbser_streams() & USBSER_LCD);
+  case MI_C47_SEND_KEYS: return opt_str(s, "Send keys", (usbser_streams() & USBSER_KEYS) != 0);
+  case MI_C47_SEND_PRINTF: return opt_str(s, "Send printf", (usbser_streams() & USBSER_PRINTF) != 0);
+  case MI_C47_SEND_IR: return opt_str(s, "Send IR printer", (usbser_streams() & USBSER_IR) != 0);
+  }
+  return NULL;
 }
 
 static void *heap_alloc(size_t n);
@@ -1274,6 +1337,7 @@ static ClockKeep clk_keep[2];
 
 static void game_switch(void) {                         /* chess <-> Xiangqi, each keeps its game and its clock */
   int from = xq;
+  demo_run = 0;                                         /* a demo waits for ENTER in the other game too */
   ClockKeep *k = &clk_keep[from];
   k->used = 1; k->tc = cfg.tc; k->off = clk_off;
   k->t[0] = clock_left(0); k->t[1] = clock_left(1);
@@ -1433,34 +1497,34 @@ static void handle_softkey(int k) {
   case 9:  save_game(DIR "/GAME.TXT"); break;                                         /* SAVE */
   case 10: strcpy(status, load_game(DIR "/GAME.TXT") ? "Loaded" : "No saved game"); break; /* LOAD */
   case 12: export_pgn(); break;                                                      /* PGN */
-  case 13: cfg.mode = (int8_t)((cfg.mode + 1) % MODE_CNT); sel = NOSQ;              /* MODE */
-           strcpy(status, MODE_NAME[cfg.mode]);
-           if (VS_USB) {
-             if (!cfg.usb) {                                 /* vs USB needs the port: switch it on */
-               if (!usbser_start("Chess 47")) { cfg.usb = 1; usbview_on(); usb_send("\r\nCHESS47 hello\r\n"); }
-               else strcpy(status, "vs USB: connect USB");
-             }
-             usb_opponent();
-           }
-           break;
+  case 13: mode_pick = 1; sel = NOSQ; break;                                         /* MODE: the list */
   case 14: show_qr(); break;                                                         /* QR */
-  case 15: if (cfg.usb && VS_USB && !G->over) {                                    /* USB (not during a USB game) */
-             strcpy(status, "USB: game on");
-             break;
-           }
-           cfg.usb ^= 1;
-           if (cfg.usb) {
-             int r = usbser_start("Chess 47");               /* the serial console (DMCP5 3.58 or TinyUSB) */
-             if (!r) { usbview_on(); strcpy(status, "USB serial ON"); usb_send("\r\nCHESS47 hello\r\n"); }
-             else { cfg.usb = 0; strcpy(status, r == -1 ? "Connect USB first" : "No memory for USB"); }
-           } else { usbview_off(); usbser_stop(); strcpy(status, "USB serial OFF"); }
-           break;
+  case 15: usb_switch(); break;                                                     /* USB */
   case 16: show_info(); break;                                                       /* INFO */
   case 5: case 11: case 17: cfg.page = (int8_t)((cfg.page + 1) % 3); break;          /* >> */
   }
 }
 
+/* MODE's list: F1-F5 (Xiangqi F1-F3) set the mode; F6, EXIT or any other key closes it, nothing changed */
+static void mode_pick_key(int key) {
+  int m = key - KEY_F1, n = xq ? MODE_USB : MODE_CNT;
+  mode_pick = 0;
+  if (key < KEY_F1 || key > KEY_F6 || m >= n) { strcpy(status, "Mode unchanged"); return; }
+  cfg.mode = (int8_t)m;
+  if (xq) xsel = -1; else sel = NOSQ;
+  demo_set(0);                                        /* the demo waits for ENTER */
+  strcpy(status, cfg.mode == MODE_CC ? DEMO_HELD_TXT : MODE_NAME[cfg.mode]);
+  if (VS_USB) {
+    if (!cfg.usb) {                                   /* vs USB needs the port: switch it on */
+      if (!usbser_start("Chess 47")) { cfg.usb = 1; usbview_on(); usb_send("\r\nCHESS47 hello\r\n"); }
+      else strcpy(status, "vs USB: no serial console");
+    }
+    usb_opponent();
+  }
+}
+
 static void handle_key(int key) {
+  if (mode_pick) { shift = 0; mode_pick_key(key); return; }
   if (key == KEY_SHIFT) { shift = !shift; return; }
   if (!((key == KEY_F4 && confirm == 'R') || (key == KEY_F5 && confirm == 'A') ||
          (cfg.page == 0 && key == KEY_F1 && confirm == 'N') || (cfg.page == 1 && key == KEY_F2 && confirm == 'C')))
@@ -1530,6 +1594,11 @@ static void handle_key(int key) {
   status[0] = 0;
   if (key >= KEY_F1 && key <= KEY_F6) { handle_softkey(key); return; }
   if (promo_mode) { if (key == KEY_EXIT) { promo_mode = 0; sel = NOSQ; } return; }
+  if (cfg.mode == MODE_CC && !pz && (key == KEY_ENTER || key == KEY_RUN)) {   /* demo: start / pause */
+    demo_set(!demo_run);
+    if (!demo_run) strcpy(status, "Demo paused");
+    return;
+  }
 
   switch (key) {
   case KEY_MUL: pstyle ^= 1; strcpy(status, pstyle ? "Pieces: letters" : "Pieces: figures"); break;   /* x */
@@ -1689,8 +1758,8 @@ void program_main(void) {
       continue;
     }
     if (!xq && !pz && cfg.mode != MODE_USB && !(cfg.mode == MODE_EUSB && (usb_hold || usb_side(CUR->side))) &&
-        !ST(STAT_PGM_END) && !ST(STAT_SUSPENDED) && !G->over && !is_human(CUR->side) &&
-        !promo_mode && !num_mode && key_empty()) {
+        !ST(STAT_PGM_END) && !ST(STAT_SUSPENDED) && !G->over && !is_human(CUR->side) && !DEMO_HELD &&
+        !promo_mode && !num_mode && !mode_pick && key_empty()) {
       cpu_move();
       redraw();
       continue;
@@ -1727,6 +1796,7 @@ void program_main(void) {
       rtc_wakeup_delay();
       CLR_ST(STAT_OFF);
       status[0] = 0;
+      demo_run = 0;                                        /* switched on again: a demo waits for ENTER */
       clock_update_live();
       redraw();
     }

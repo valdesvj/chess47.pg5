@@ -17,8 +17,9 @@
 
 sys_sdb_t sim_sdb;
 static disp_stat_t ds20, ds24, dsReg;
-static line_font_t f20 = { "t20", 9, 19, 15, 32, 96, 1, 1, 0, 0 };
-static line_font_t f24 = { "t24", 11, 23, 18, 32, 96, 1, 1, 0, 0 };
+/* baseline: the descent, as in DMCP's fonts (t20 on DMCP5 3.58: 10x17, height 21, baseline 4) */
+static line_font_t f20 = { "t20", 9, 19, 4, 32, 96, 1, 1, 0, 0 };
+static line_font_t f24 = { "t24", 11, 23, 5, 32, 96, 1, 1, 0, 0 };
 
 static uint8_t fb[LCD_Y][LCD_X];
 typedef struct { int font, x, y, inv; char s[64]; } Txt;

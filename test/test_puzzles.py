@@ -35,6 +35,18 @@ def run(keys, d=None):
 FH = open(os.path.join(ROOT, 'src', 'figurines.h'), encoding='utf-8').read()
 FIGS = {n[0] if n != 'KNIGHT' else 'N': [r.replace('#', '1').replace('.', '0') for r in re.findall(r'"([^"]*)"', b)]
         for n, b in re.findall(r'/\*\s*(\w+)\s*\*/((?:\s*"[^"]*",?)+)', FH)}
+
+
+def hollow(g):
+    """white's figurine: the outline of the solid one (src/main.c draw_fig)"""
+    H, W = len(g), len(g[0])
+    ink = lambda j, i: 0 <= j < H and 0 <= i < W and g[j][i] == '1'
+    return [''.join('1' if ink(j, i) and (j >= H - 2 or not (ink(j - 1, i) and ink(j + 1, i) and ink(j, i - 1)
+                                                            and ink(j, i + 1))) else '0' for i in range(W))
+            for j in range(H)]
+
+
+FIGS = [(k, g) for k, s in FIGS.items() for g in (s, hollow(s))]
 CW, BASE = 9, 15                     # the simulator's t20: fixed 9 px characters, the baseline 15 px down
 
 
@@ -45,7 +57,7 @@ def figurines(texts, pbm):
         items = sorted((x, s, CW * len(s)) for yy, x, s in texts if yy == y)
         top = y + BASE - 13
         for x in range(30, 190):
-            for k, g in FIGS.items():
+            for k, g in FIGS:
                 if all(pbm[top + j][x:x + len(g[0])] == g[j] for j in range(len(g))):
                     items.append((x, k, len(g[0]) + 1))
         items.sort()

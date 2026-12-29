@@ -346,12 +346,26 @@ static void ptext(int x, int y, const char *s, int inv) {
   text_at(t20, x, y, b, inv);
 }
 
+/* a figurine (src/figurines.h) at x, y (top left): white = only its outline, like the white pieces on the board */
+static void draw_fig(int ty, int x0, int y0, int white) {
+  const char * const *b = FIG_BMP[ty];
+  for (int y = 0; y < FIG_H; y++)
+    for (int x = 0; x < FIG_W; x++) {
+      if (b[y][x] != '#') continue;
+      int edge = !white || y >= FIG_H - 2 || x == 0 || y == 0 || x == FIG_W - 1 ||
+                 b[y - 1][x] != '#' || b[y + 1][x] != '#' || b[y][x - 1] != '#' || b[y][x + 1] != '#';
+      if (edge) lcd_fill_rect(x0 + x, y0 + y, 1, 1, 1);
+    }
+}
+
 /* a SAN move in the move list: the piece letters (N B R Q K, also after '=') as figurines standing on the text's
-   baseline, the rest as text; cut at the board's edge like ptext */
-static void san_text(int x, int y, const char *s) {
+   baseline (white's moves hollow, black's solid), the rest as text; cut at the board's edge like ptext.
+   DMCP's line_font_t.baseline is the descent: the pixels below the baseline, counted up from the cell's bottom */
+static void san_text(int x, int y, const char *s, int white) {
   static const char PL[] = " PNBRQK";
   const line_font_t *f = t20->f;
-  int base = f->baseline && f->baseline < f->height ? t20->ya + f->baseline * f->scale_y : lh(t20) * 3 / 4;
+  int sy = f->scale_y ? f->scale_y : 1;
+  int base = f->baseline < f->height ? t20->ya + (f->height - f->baseline) * sy : lh(t20) * 3 / 4;
   char b[12];
   int n = 0;
   for (;; s++) {
@@ -360,7 +374,7 @@ static void san_text(int x, int y, const char *s) {
       b[n] = 0;
       if (n) { ptext(x, y, b, 0); x += lcd_textWidth(t20, b); n = 0; }
       if (!*s || x + FIG_W > BX - 2) return;
-      draw_bitmap(FIG_BMP[pc - PL], FIG_W, FIG_H, x, y + base - FIG_H, 1);
+      draw_fig((int)(pc - PL), x, y + base - FIG_H, white);
       x += FIG_W + 1;
     } else if (n < (int)sizeof b - 1) b[n++] = *s;
   }
@@ -523,8 +537,8 @@ static void draw_panel(void) {
     if (iw + 1 >= 0 && iw + 1 < G->n) strcpy(b, G->san[iw + 1]);
     sprintf(s, "%d.", base + ln);
     ptext(2, y, s, 0);
-    san_text(zoom ? 36 : 40, y, w);
-    san_text(zoom ? 94 : 112, y, b);
+    san_text(zoom ? 36 : 40, y, w, 1);
+    san_text(zoom ? 94 : 112, y, b, 0);
     y += h;
   }
 

@@ -354,7 +354,8 @@ come from the PC simulator, so their counts are a PC's.
 
 The panel lists the game's last moves in SAN with **figurines**: the knight, bishop, rook, queen and king are drawn
 as small pieces in place of their letters (`♘f3`, `♗xf8`, `e8=♕+`). They are bitmaps of their own (10×13,
-`src/figurines.h`), standing on the text's baseline, the same on the calculator and in the browser. Everything
+`src/figurines.h`), standing on the text's baseline, hollow in White's column and solid in Black's (`♘f3 ♞c6`),
+the same on the calculator and in the browser. Everything
 else keeps the letters: PGN, the saved games, the USB lines, the status line (**Hint:
 Nf3**) and the thinking display's expected line.
 
@@ -671,6 +672,8 @@ cd build && ./sim 5 8 8 5 WAIT:2000 SNAP:shot && python3 ../test/sim/render.py s
 # the USB: ./acm.out (what the calculator sends), ./acm.in (the PC's lines; ACM_FREE=1: whenever asked);
 # HOSTL in the key script = the PC sends L (the whole screen)
 python3 tools/dm42view.py acm.out --once --png .
+# the README's screenshots that show the move list (figurines, messages, zoom, screens, puzzles), made again:
+python3 tools/docs_shots.py          # in build/shots/; --docs writes them into docs/
 
 # UCI engine (for cutechess, Arena, or the Elo test)
 gcc -O2 -o build/chess47-uci test/uci.c src/engine.c
@@ -691,7 +694,7 @@ GAMES=20 test/run_matches.sh
 Files: `src/engine.c` (portable engine), `src/main.c` (DMCP5 UI), `src/xq_engine.c` and `src/xq_ui.c` (Xiangqi),
 `src/puzzle.c` (Puzzles 47), `src/sercon.c` (DMCP5's serial console), `src/pieces.h`, `src/letters.h` and
 `src/figurines.h` (bitmaps), `web/` (the browser version), `test/` (perft, simulator, UCI, match, the screen tests),
-`tools/` (pg5 packer, web builder, USB-Stockfish and Lichess bridges, the screen viewer).
+`tools/` (pg5 packer, web builder, USB-Stockfish and Lichess bridges, the screen viewer, the docs screenshots).
 
 ## License
 

@@ -3278,8 +3278,9 @@ function ptext(x, y, s, inv) {
   texts.push([x, y, s, inv]);
 }
 /* a SAN move in the move list: the piece letters (N B R Q K, also after '=') as figurines (src/figurines.h) standing
-   on the text's baseline, the rest as text; cut at the panel's edge like ptext (src/main.c's san_text) */
-function san_text(x, y, s) {
+   on the text's baseline (white's moves hollow, black's solid), the rest as text; cut at the panel's edge like ptext
+   (src/main.c's san_text, draw_fig) */
+function san_text(x, y, s, white) {
   ctx.font = FONT;
   const F = BMP.figs, H = F[2].length, W = F[2][0].length;
   const tb = ctx.textBaseline;                            /* redraw draws from the top: the baseline is the ascent down */
@@ -3291,7 +3292,10 @@ function san_text(x, y, s) {
     const ty = part.length === 1 ? ' PNBRQK'.indexOf(part) : -1;
     if (ty < 2) { ptext(x, y, part, 0); x += Math.ceil(ctx.measureText(part).width / S); continue; }
     if (x + W > PANEL_EDGE) return;
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (F[ty][j][i] === '#') fill(x + i, base - H + j, 1, 1, 1);
+    const b = F[ty], ink = (j, i) => j >= 0 && j < H && i >= 0 && i < W && b[j][i] === '#';
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++)
+      if (ink(j, i) && (!white || j >= H - 2 || !ink(j - 1, i) || !ink(j + 1, i) || !ink(j, i - 1) || !ink(j, i + 1)))
+        fill(x + i, base - H + j, 1, 1, 1);
     x += W + 1;
   }
 }
@@ -3343,7 +3347,7 @@ function draw_panel() {
     const iw = ln * 2 - (h0.side === BLACK ? 1 : 0);
     const w = iw >= 0 && iw < G.n ? G.san[iw] : iw < 0 ? '...' : '';
     const b = iw + 1 >= 0 && iw + 1 < G.n ? G.san[iw + 1] : '';
-    ptext(2, y, (h0.fullmove + ln) + '.', 0); san_text(40, y, w); san_text(112, y, b);
+    ptext(2, y, (h0.fullmove + ln) + '.', 0); san_text(40, y, w, 1); san_text(112, y, b, 0);
     y += h;
   }
   if (pz) ptext(2, BOARD_PX - h, `Solved ${pz_count()} of ${PZS.length}`, 0);

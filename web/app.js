@@ -1401,6 +1401,24 @@ function ptext(x, y, s, inv) {
   if (inv && s) fill(Math.max(0, x - 2), y, Math.ceil(ctx.measureText(s).width / S) + 4, LH, 1);
   texts.push([x, y, s, inv]);
 }
+/* a SAN move in the move list: the piece letters (N B R Q K, also after '=') as figurines (src/figurines.h) standing
+   on the text's baseline, the rest as text; cut at the panel's edge like ptext (src/main.c's san_text) */
+function san_text(x, y, s) {
+  ctx.font = FONT;
+  const F = BMP.figs, H = F[2].length, W = F[2][0].length;
+  const tb = ctx.textBaseline;                            /* redraw draws from the top: the baseline is the ascent down */
+  ctx.textBaseline = 'alphabetic';
+  const base = y + 2 + Math.round((ctx.measureText('N').fontBoundingBoxAscent || 15 * S) / S);
+  ctx.textBaseline = tb;
+  for (const part of s.split(/([NBRQK])/)) {
+    if (!part) continue;
+    const ty = part.length === 1 ? ' PNBRQK'.indexOf(part) : -1;
+    if (ty < 2) { ptext(x, y, part, 0); x += Math.ceil(ctx.measureText(part).width / S); continue; }
+    if (x + W > PANEL_EDGE) return;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (F[ty][j][i] === '#') fill(x + i, base - H + j, 1, 1, 1);
+    x += W + 1;
+  }
+}
 const material = () => { const v = [0, 1, 3, 3, 5, 9, 0]; let s = 0; const b = CUR().b;
   for (let q = 0; q < 128; q++) if (ONBOARD(q) && b[q]) s += PCOLOR(b[q]) ? -v[PTYPE(b[q])] : v[PTYPE(b[q])]; return s; };
 
@@ -1449,7 +1467,7 @@ function draw_panel() {
     const iw = ln * 2 - (h0.side === BLACK ? 1 : 0);
     const w = iw >= 0 && iw < G.n ? G.san[iw] : iw < 0 ? '...' : '';
     const b = iw + 1 >= 0 && iw + 1 < G.n ? G.san[iw + 1] : '';
-    ptext(2, y, (h0.fullmove + ln) + '.', 0); ptext(40, y, w, 0); ptext(112, y, b, 0);
+    ptext(2, y, (h0.fullmove + ln) + '.', 0); san_text(40, y, w); san_text(112, y, b);
     y += h;
   }
   if (pz) ptext(2, BOARD_PX - h, `Solved ${pz_count()} of ${PZS.length}`, 0);

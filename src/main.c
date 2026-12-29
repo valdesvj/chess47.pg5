@@ -20,6 +20,7 @@
 #include "usbser.h"
 #include "pieces.h"
 #include "letters.h"
+#include "figurines.h"
 
 /* ------------------------------------------------------------------ */
 /*  Layout                                                            */
@@ -345,6 +346,26 @@ static void ptext(int x, int y, const char *s, int inv) {
   text_at(t20, x, y, b, inv);
 }
 
+/* a SAN move in the move list: the piece letters (N B R Q K, also after '=') as figurines standing on the text's
+   baseline, the rest as text; cut at the board's edge like ptext */
+static void san_text(int x, int y, const char *s) {
+  static const char PL[] = " PNBRQK";
+  const line_font_t *f = t20->f;
+  int base = f->baseline && f->baseline < f->height ? t20->ya + f->baseline * f->scale_y : lh(t20) * 3 / 4;
+  char b[12];
+  int n = 0;
+  for (;; s++) {
+    const char *pc = *s ? strchr(PL + 2, *s) : 0;
+    if (!*s || pc) {
+      b[n] = 0;
+      if (n) { ptext(x, y, b, 0); x += lcd_textWidth(t20, b); n = 0; }
+      if (!*s || x + FIG_W > BX - 2) return;
+      draw_bitmap(FIG_BMP[pc - PL], FIG_W, FIG_H, x, y + base - FIG_H, 1);
+      x += FIG_W + 1;
+    } else if (n < (int)sizeof b - 1) b[n++] = *s;
+  }
+}
+
 /* " W 12:34 ", or tighter when it does not fit half the panel (an hour or more: 1:30:00) */
 static void clock_label(char *s, char side, const char *t, int w) {
   sprintf(s, " %c %s ", side, t);
@@ -502,8 +523,8 @@ static void draw_panel(void) {
     if (iw + 1 >= 0 && iw + 1 < G->n) strcpy(b, G->san[iw + 1]);
     sprintf(s, "%d.", base + ln);
     ptext(2, y, s, 0);
-    ptext(zoom ? 36 : 40, y, w, 0);
-    ptext(zoom ? 94 : 112, y, b, 0);
+    san_text(zoom ? 36 : 40, y, w);
+    san_text(zoom ? 94 : 112, y, b);
     y += h;
   }
 

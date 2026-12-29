@@ -330,6 +330,16 @@ looks at the same positions and plays the same moves as in v1.1 (`test/bench_che
 the calculator's own: about 19 000 positions a second on USB power, about half on battery (80 MHz). The pictures
 come from the PC simulator, so their counts are a PC's.
 
+### The move list
+
+![the move list with figurines: normal and zoomed](docs/figurines.png)
+
+The panel lists the game's last moves in SAN with **figurines**: the knight, bishop, rook, queen and king are drawn
+as small pieces in place of their letters (`♘f3`, `♗xf8`, `e8=♕+`). They are bitmaps of their own (10×13,
+`src/figurines.h`), standing on the text's baseline, the same on the calculator and in the browser. Everything
+else keeps the letters: PGN, the saved games, the USB lines, the status line (**Hint:
+Nf3**) and the thinking display's expected line.
+
 ## Messages
 
 The status line always shows the game's state first: **CHECK!** (inverted) as soon as a king is attacked, even

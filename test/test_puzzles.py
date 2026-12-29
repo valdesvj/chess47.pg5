@@ -25,7 +25,37 @@ def run(keys, d=None):
         if k.startswith('SNAP:'):
             n = k[5:]
             rows = [l.rstrip('\n').split('\t') for l in open(os.path.join(d, n + '.txt')) if l.strip()]
-            out[n] = [(int(r[2]), int(r[1]), r[4]) for r in rows]
+            out[n] = figurines([(int(r[2]), int(r[1]), r[4]) for r in rows],
+                               open(os.path.join(d, n + '.pbm')).read().split('\n')[2:])
+    return out
+
+
+# the move list draws the piece letters as figurines (src/figurines.h): find them in the framebuffer and put the
+# letters back into the moves' texts
+FH = open(os.path.join(ROOT, 'src', 'figurines.h'), encoding='utf-8').read()
+FIGS = {n[0] if n != 'KNIGHT' else 'N': [r.replace('#', '1').replace('.', '0') for r in re.findall(r'"([^"]*)"', b)]
+        for n, b in re.findall(r'/\*\s*(\w+)\s*\*/((?:\s*"[^"]*",?)+)', FH)}
+CW, BASE = 9, 15                     # the simulator's t20: fixed 9 px characters, the baseline 15 px down
+
+
+def figurines(texts, pbm):
+    rows = {y for y, x, s in texts if x == 2 and re.match(r'^\d+\.$', s)}      # the move list's lines
+    out = [t for t in texts if t[0] not in rows]
+    for y in sorted(rows):
+        items = sorted((x, s, CW * len(s)) for yy, x, s in texts if yy == y)
+        top = y + BASE - 13
+        for x in range(30, 190):
+            for k, g in FIGS.items():
+                if all(pbm[top + j][x:x + len(g[0])] == g[j] for j in range(len(g))):
+                    items.append((x, k, len(g[0]) + 1))
+        items.sort()
+        merged = []
+        for x, s, w in items:
+            if merged and merged[-1][0] + merged[-1][2] == x:
+                merged[-1] = (merged[-1][0], merged[-1][1] + s, merged[-1][2] + w)
+            else:
+                merged.append((x, s, w))
+        out += [(y, x, s) for x, s, w in merged]
     return out
 
 

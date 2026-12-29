@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """build_web.py - web/chess47.html, Chess 47 and Xiangqi 47 in one file: web/app.html with web/engine.js and
-web/xq_engine.js (the engines, also the Web Worker's), the bitmaps of src/pieces.h, src/letters.h and
-src/xq_pieces.h, and web/app.js. GPL-3.0-or-later."""
+web/xq_engine.js (the engines, also the Web Worker's), the bitmaps of src/pieces.h, src/letters.h,
+src/figurines.h and src/xq_pieces.h, and web/app.js. GPL-3.0-or-later."""
 import json, os, re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 rd = lambda p: open(os.path.join(ROOT, p), encoding='utf-8').read()
@@ -18,6 +18,8 @@ crazy = re.findall(r'"([^"]*)"', h[h.index('CRAZY_BMP'):])
 letters = blocks20(rd('src/letters.h'))
 assert len(pieces) == 7 and all(len(p) == 20 for p in pieces[1:]) and len(crazy) == 22, 'pieces.h'
 assert len(letters) == 7 and all(len(p) == 20 for p in letters[1:]), 'letters.h'
+figs = [[], []] + blocks20(rd('src/figurines.h'))[1:]           # src/figurines.h: the move list's N B R Q K
+assert len(figs) == 7 and all(len(f) == 13 for f in figs[2:]), 'figurines.h'
 
 # src/xq_pieces.h: rows of 3 bytes -> 24-bit numbers (bit 23 the left pixel)
 x = rd('src/xq_pieces.h')
@@ -47,7 +49,7 @@ pzs = [{'fen': f, 'kind': k, 'n': int(n), 'title': t, 'line': l} for f, k, n, t,
        re.findall(r'\{\s*"([^"]+)",\s*PZ_(\w+),\s*(\d+),\s*"([^"]*)",\s*"([^"]*)"\s*\}', rd('src/puzzles.h'))]
 assert len(pzs) == 47, 'puzzles.h'
 
-bmp = ('window.CHESS47_BMP = ' + json.dumps({'pieces': pieces, 'crazy': crazy, 'letters': letters}) + ';\n' +
+bmp = ('window.CHESS47_BMP = ' + json.dumps({'pieces': pieces, 'crazy': crazy, 'letters': letters, 'figs': figs}) + ';\n' +
        'window.XQ_BMP = ' + json.dumps(xq, separators=(',', ':')) + ';\n' +
        'window.PUZZLES47 = ' + json.dumps(pzs) + ';')
 # the evaluation networks (src/nnue_chess.h, src/nnue_xq.h, tools/nnue/train.py), if made: the int16 weights in

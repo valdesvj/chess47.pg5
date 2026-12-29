@@ -21,6 +21,24 @@ This is the native C sister of the RPN `chess47` program for the C47.
 *A 15+10 game against level 4; level 9 thinking (its expected line, the counts, its move marked); Chess960 with the
 clock OFF (each side's time used); the CRAZY level.*
 
+### New in v1.7: DMCP5's serial console, the MODE list, figurines
+
+**Chess 47 v1.7 needs DMCP5 3.58 or later** ([Install](#install-on-the-dm42n)): an older DMCP5 refuses to load it.
+Keep v1.6 for older firmware.
+
+- **USB through DMCP5's own serial console** (DMCP5 3.58, the official SDK headers) instead of Chess 47's own
+  TinyUSB driver, which is gone. **SHIFT 0 → USB serial console** has its switches: the console, the screen, keys,
+  printf, IR printer; the choice is kept with the game. The moves, the bridges to Stockfish and Lichess and
+  `tools/dm42view.py` work as before. See [The USB](#the-usb-dmcp5s-serial-console-dmcp5-358-and-later).
+- **MODE opens a list** on the soft keys (F1 You vs CPU, F2 2 players, F3 CPU vs CPU, F4 You vs USB, F5 CPU vs USB,
+  F6 Cancel): nothing changes until you choose, so stepping past *You vs USB* no longer turns the USB on.
+- **The CPU vs CPU demo waits for ENTER** (after MODE, NEW, a resumed game); ENTER pauses it and stops its clock.
+  See [Soft keys](#soft-keys).
+- **Figurines in the move list**: the pieces drawn in place of N B R Q K (`♘f3`, `e8=♕+`); PGN and the USB keep
+  the letters. See [The move list](#the-move-list).
+- Fixed: with the clock **OFF** (each side's time used, counting up) a side at 0:00 used no longer loses on time.
+- The same in Xiangqi (MODE, the demo) and in the web version.
+
 ### New in v1.6: endgame knowledge (chess)
 
 The network plays the middlegame well but did not know how to finish a few basic endgames. Chess 47 now has rules
@@ -342,10 +360,13 @@ Nf3**) and the thinking display's expected line.
 
 ## Messages
 
-The status line always shows the game's state first: **CHECK!** (inverted) as soon as a king is attacked, even
-while the computer thinks. At the end a box on the board says what happened, why, and the result:
-**CHECKMATE**, **STALEMATE**, **DRAW** (50-move rule, no mating material, 3-fold repetition, agreed), **TIME** (a flag
-fell), **RESIGNS**. With USB on, the result also goes to the PC as a `result 1-0 ...` line.
+The status line always shows the game's state first: **CHECK!** (on a black bar) as soon as a king is attacked, even
+while the computer thinks. At the end the status line says what happened and the result, on a black bar, and the
+board stays in view: **Checkmate 1-0**, **Stalemate 1/2**, **50 moves 1/2**, **No material 1/2**, **Repetition 1/2**,
+**Draw agreed 1/2**, **W flag fell 0-1**, **B resigns 1-0**. With USB on, the result also goes to the PC as a
+`result 1-0 ...` line.
+
+![checkmate, check, no mating material](docs/messages.png)
 
 The status line also answers the keys: **Clock 15+10** (CLOCK before the first move), **Stop clock? CLOCK**,
 **Clock stopped**, **Clock: set at NEW** (CLOCK during a game), **Thinking shown** / **Thinking hidden** (SHIFT F6),
@@ -667,8 +688,10 @@ GAMES=20 test/run_matches.sh
 | Memory | 4.1 KB of the 8 KB static RAM. Everything else (engine tables, hash table sized from free heap, 33 KB of network accumulators per game, game history) is on the heap; the network weights stay in flash |
 | Speed | about 5,000 instructions per node, so an estimated ~10k nodes/s on battery (80 MHz) and ~19k nodes/s on USB power (160 MHz) |
 
-Files: `src/engine.c` (portable engine), `src/main.c` (DMCP5 UI), `src/pieces.h` (bitmaps),
-`test/` (perft, simulator, UCI, match), `tools/` (pg5 packer, USB-Stockfish bridge).
+Files: `src/engine.c` (portable engine), `src/main.c` (DMCP5 UI), `src/xq_engine.c` and `src/xq_ui.c` (Xiangqi),
+`src/puzzle.c` (Puzzles 47), `src/sercon.c` (DMCP5's serial console), `src/pieces.h`, `src/letters.h` and
+`src/figurines.h` (bitmaps), `web/` (the browser version), `test/` (perft, simulator, UCI, match, the screen tests),
+`tools/` (pg5 packer, web builder, USB-Stockfish and Lichess bridges, the screen viewer).
 
 ## License
 
